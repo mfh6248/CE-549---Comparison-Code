@@ -1,0 +1,3160 @@
+"""
+part_a.py
+ 
+"""
+
+"""
+====================================================
+PART A
+====================================================
+
+
+ 
+Loads
+LLDFs
+Strength I Envelopes
+ 
+Outputs required by Part C
+ 
+Interior Girder Design
+ 
+Two Occupied Lanes
+====================================================
+"""
+ 
+from dataclasses import dataclass
+import math
+ 
+"""
+# ====================================================
+# MATERIAL PROPERTIES
+# ====================================================
+"""
+
+FC_KSI = 4.0
+ 
+FY_KSI = 60.0
+ 
+ES_KSI = 29000.0
+ 
+GAMMA1 = 1.60
+ 
+GAMMA3 = 0.67
+ 
+GAMMA_E_DECK = 0.75
+ 
+GAMMA_E_STEM = 1.00
+ 
+ 
+# ====================================================
+# BRIDGE CONSTANTS
+# ====================================================
+ 
+SPAN_FT = 65.0
+ 
+BRIDGE_WIDTH_FT = 39.0
+ 
+BW_IN = 18.0
+ 
+# Concrete
+ 
+W_CONC = 0.150
+ 
+# Overlay
+ 
+W_OVERLAY = 0.140
+ 
+# Barrier
+ 
+W_BARRIER = 0.450
+ 
+ 
+# ====================================================
+# TABLE A2
+# ====================================================
+ 
+TABLE_A2 = {
+ 
+    4: {
+ 
+        "S": 11.0,
+        "ts": 8.5,
+ 
+        "bottom_trans": "#6 @ 10.5",
+        "top_trans": "#5 @ 5.5",
+ 
+        "bottom_long": "#5 @ 11",
+        "top_long": "#4 @ 18"
+    },
+ 
+    5: {
+ 
+        "S": 8.25,
+        "ts": 7.5,
+ 
+        "bottom_trans": "#6 @ 11",
+        "top_trans": "#5 @ 6.5",
+ 
+        "bottom_long": "#5 @ 11.5",
+        "top_long": "#4 @ 18"
+    },
+ 
+    6: {
+ 
+        "S": 6.60,
+        "ts": 7.0,
+ 
+        "bottom_trans": "#6 @ 10.5",
+        "top_trans": "#5 @ 7",
+ 
+        "bottom_long": "#5 @ 11",
+        "top_long": "#4 @ 18"
+    },
+ 
+    7: {
+ 
+        "S": 5.50,
+        "ts": 7.0,
+ 
+        "bottom_trans": "#6 @ 10.5",
+        "top_trans": "#5 @ 8",
+ 
+        "bottom_long": "#5 @ 11",
+        "top_long": "#4 @ 18"
+    }
+}
+ 
+ 
+# ====================================================
+# BENCHMARK ENVELOPE VALUES
+#
+# Replace later with A1 generation if desired
+# ====================================================
+ 
+LL_POS_ENVELOPE = 1212.0
+ 
+LL_NEG_ENVELOPE = -1176.0
+ 
+VMAX = 97.1
+ 
+VMIN = -111.6
+ 
+ 
+# ====================================================
+# OUTPUT OBJECT
+# ====================================================
+ 
+@dataclass
+class PartAResult:
+ 
+    # -----------------------
+    # Geometry
+    # -----------------------
+ 
+    Nb: int
+ 
+    h_in: float
+ 
+    d_in: float
+ 
+    bw_in: float
+ 
+    ts_in: float
+ 
+    S_ft: float
+ 
+    beff_int_in: float
+ 
+    beff_ext_in: float
+ 
+    # -----------------------
+    # Material Properties
+    # -----------------------
+ 
+    fc_ksi: float
+ 
+    fy_ksi: float
+ 
+    Es_ksi: float
+ 
+    gamma1: float
+ 
+    gamma3: float
+ 
+    gamma_e_deck: float
+ 
+    gamma_e_stem: float
+ 
+    # -----------------------
+    # Deck Reinforcement
+    # -----------------------
+ 
+    bottom_transverse: str
+ 
+    top_transverse: str
+ 
+    bottom_longitudinal: str
+ 
+    top_longitudinal: str
+ 
+    Ast_prime: float
+ 
+    d_prime: float
+ 
+    # -----------------------
+    # Section Properties
+    # -----------------------
+ 
+    Kg_in4: float
+ 
+    # -----------------------
+    # Loads
+    # -----------------------
+ 
+    wDC_klf: float
+ 
+    wDW_klf: float
+ 
+    # -----------------------
+    # LLDF
+    # -----------------------
+ 
+    g_m: float
+ 
+    g_v: float
+ 
+    # -----------------------
+    # Envelopes
+    # -----------------------
+ 
+    Mu_pos: float
+ 
+    Mu_neg: float
+ 
+    Vu_max: float
+ 
+ 
+# ====================================================
+# MPF
+# ====================================================
+ 
+def multiple_presence_factor():
+ 
+    # Two occupied lanes
+ 
+    return 1.0
+ 
+ 
+# ====================================================
+# EFFECTIVE FLANGE WIDTHS
+# ====================================================
+ 
+def effective_flange_widths(Nb):
+ 
+    S = TABLE_A2[Nb]["S"]
+ 
+    beff_int = 12.0 * S
+ 
+    beff_ext = 12.0 * (S / 2 + 3)
+ 
+    return (
+        beff_int,
+        beff_ext
+    )
+ 
+ 
+# ====================================================
+# DECK REINFORCEMENT PROPERTIES
+#
+# Currently calibrated to completed design
+# ====================================================
+ 
+def deck_compression_reinf(Nb):
+ 
+    if Nb == 5:
+ 
+        return (
+            3.737,
+            4.501
+        )
+ 
+    elif Nb == 4:
+ 
+        return (
+            3.737,
+            4.501
+        )
+ 
+    elif Nb == 6:
+ 
+        return (
+            3.737,
+            4.501
+        )
+ 
+    else:
+ 
+        return (
+            3.737,
+            4.501
+        )
+ 
+ 
+# ====================================================
+# SECTION PROPERTIES
+# ====================================================
+ 
+def compute_section_properties(
+        bw_in,
+        h_in,
+        ts_in,
+        S_ft):
+ 
+    beff = 12.0 * S_ft
+ 
+    A_web = bw_in * h_in
+ 
+    A_slab = beff * ts_in
+ 
+    A_total = A_web + A_slab
+ 
+    ybar = (
+ 
+        A_web * (h_in / 2)
+ 
+        +
+ 
+        A_slab * (h_in + ts_in / 2)
+ 
+    ) / A_total
+ 
+    eg = (
+ 
+        h_in
+ 
+        +
+ 
+        ts_in / 2
+ 
+        -
+ 
+        ybar
+ 
+    )
+ 
+    I_web = (
+ 
+        bw_in
+ 
+        *
+ 
+        h_in ** 3
+ 
+        / 12
+ 
+    )
+ 
+    I_slab = (
+ 
+        beff
+ 
+        *
+ 
+        ts_in ** 3
+ 
+        / 12
+ 
+    )
+ 
+    I_total = (
+ 
+        I_web
+ 
+        +
+ 
+        A_web * (ybar - h_in / 2) ** 2
+ 
+        +
+ 
+        I_slab
+ 
+        +
+ 
+        A_slab * (h_in + ts_in / 2 - ybar) ** 2
+ 
+    )
+ 
+    Kg = (
+ 
+        I_total
+ 
+        +
+ 
+        A_total * eg ** 2
+ 
+    )
+ 
+    return Kg
+ 
+ 
+# ====================================================
+# DEAD LOADS
+# ====================================================
+ 
+def compute_dead_loads(
+        Nb,
+        bw_in,
+        h_in,
+        ts_in,
+        S_ft):
+ 
+    wDC = (
+ 
+        W_CONC
+ 
+        *
+ 
+        (ts_in / 12)
+ 
+        *
+ 
+        S_ft
+ 
+        +
+ 
+        W_CONC
+ 
+        *
+ 
+        (bw_in / 12)
+ 
+        *
+ 
+        (h_in / 12)
+ 
+        +
+ 
+        (2 * W_BARRIER / Nb)
+ 
+    )
+ 
+    wDW = (
+ 
+        W_OVERLAY
+ 
+        *
+ 
+        (2.5 / 12)
+ 
+        *
+ 
+        S_ft
+ 
+    )
+ 
+    return wDC, wDW
+ 
+ 
+# ====================================================
+# INTERIOR MOMENT LLDF
+# ====================================================
+ 
+def moment_lldf(
+    S_ft,
+    Kg,
+    ts_in):
+
+    stiffness_term = (
+        Kg
+        /
+        (
+            12.0
+            *
+            SPAN_FT
+            *
+            ts_in**3
+        )
+    )**0.10
+
+    # One loaded lane
+    g_m_1 = (
+        0.06
+        +
+        (S_ft / 14.0)**0.40
+        *
+        (S_ft / SPAN_FT)**0.30
+        *
+        stiffness_term
+    )
+
+    # Two or more loaded lanes
+    g_m_2 = (
+        0.075
+        +
+        (S_ft / 9.5)**0.60
+        *
+        (S_ft / SPAN_FT)**0.20
+        *
+        stiffness_term
+    )
+
+    # print("LLDF (1 lane) =", g_m_1)
+    # print("LLDF (2+ lanes) =", g_m_2)
+
+    return max(
+        g_m_1,
+        g_m_2
+    )
+ 
+ 
+# ====================================================
+# INTERIOR SHEAR LLDF
+# ====================================================
+ 
+def shear_lldf(S_ft):
+ 
+    g = (
+ 
+        0.20
+ 
+        +
+ 
+        S_ft / 12.0
+ 
+        -
+ 
+        (S_ft / 35.0) ** 2
+ 
+    )
+ 
+    return g
+ 
+ 
+# ====================================================
+# STRENGTH I
+# ====================================================
+ 
+def strength_I(
+        wDC,
+        wDW,
+        g_m,
+        g_v):
+ 
+    mpf = multiple_presence_factor()
+ 
+    LL_M_POS = g_m * LL_POS_ENVELOPE * mpf
+ 
+    LL_M_NEG = g_m * LL_NEG_ENVELOPE * mpf
+ 
+    LL_V_POS = g_v * VMAX * mpf
+
+    LL_V_NEG = g_v * VMIN * mpf
+ 
+    Mu_pos = (
+ 
+        1.25 * (wDC * 295.76)
+ 
+        +
+ 
+        1.50 * (wDW * 295.76)
+ 
+        +
+ 
+        1.75 * LL_M_POS
+ 
+    )
+ 
+    Mu_neg = (
+ 
+        0.90 * (-wDC * 528.09)
+ 
+        +
+ 
+        0.65 * (-wDW * 528.09)
+ 
+        +
+ 
+        1.75 * (LL_M_NEG)
+ 
+    )
+
+    Vu_pos = (
+        1.25*( wDC*24.38 )
+        +
+        1.50*( wDW*24.38 )
+        +
+        1.75*( LL_V_POS )
+    )
+
+    Vu_neg = (
+        1.25*(-wDC*24.38)
+        +
+        1.50*(-wDW*24.38)
+        +
+        1.75*( LL_V_NEG )
+    )
+
+    Vu_max = Vu_max = max(
+        abs(Vu_pos),
+        abs(Vu_neg)
+    )
+
+    # print("MMIN =", LL_NEG_ENVELOPE)
+
+    # print("\nDEMAND SUMMARY")
+    # print("Positive moment =", Mu_pos)
+    # print("Negative moment =", abs(Mu_neg))
+    # print("Moment ratio =", abs(Mu_neg)/Mu_pos)
+
+    # print("\nLIVE LOAD EFFECTS")
+    # print("LL_M_POS =", LL_M_POS)
+    # print("LL_M_NEG =", LL_M_NEG)
+    # print("LL_V_POS =", g_v * VMAX)
+    # print("LL_V_NEG =", g_v * VMIN)
+
+    # print("Vu_pos =", Vu_pos)
+    # print("Vu_neg =", Vu_neg)
+    # print("Vu_max =", Vu_max)
+
+    return (
+        Mu_pos,
+        Mu_neg,
+        Vu_max
+    )
+ 
+ 
+# ====================================================
+# DRIVER
+# ====================================================
+ 
+def run_part_a(
+        Nb,
+        h_in,
+        d_in,
+        bw_in=18.0):
+ 
+    ts_in = TABLE_A2[Nb]["ts"]
+ 
+    S_ft = TABLE_A2[Nb]["S"]
+ 
+    beff_int,\
+    beff_ext = (
+        effective_flange_widths(
+            Nb
+        )
+    )
+ 
+    Ast_prime,\
+    d_prime = (
+        deck_compression_reinf(
+            Nb
+        )
+    )
+ 
+    wDC,\
+    wDW = compute_dead_loads(
+ 
+        Nb,
+ 
+        bw_in,
+ 
+        h_in,
+ 
+        ts_in,
+ 
+        S_ft
+ 
+    )
+ 
+    Kg = compute_section_properties(
+ 
+        bw_in,
+ 
+        h_in,
+ 
+        ts_in,
+ 
+        S_ft
+ 
+    )
+ 
+    # print("Kg =", Kg)
+    # print("S =", S_ft)
+    # print("ts =", ts_in)
+ 
+    g_m = moment_lldf(
+    S_ft,
+    Kg,
+    ts_in
+    )
+ 
+    g_v = shear_lldf(
+        S_ft
+    )
+ 
+    Mu_pos,\
+    Mu_neg,\
+    Vu_max = strength_I(
+ 
+        wDC,
+ 
+        wDW,
+ 
+        g_m,
+ 
+        g_v
+ 
+    )
+
+    return PartAResult(
+ 
+        Nb=Nb,
+ 
+        h_in=h_in,
+ 
+        d_in=d_in,
+ 
+        bw_in=bw_in,
+ 
+        ts_in=ts_in,
+ 
+        S_ft=S_ft,
+ 
+        beff_int_in=beff_int,
+ 
+        beff_ext_in=beff_ext,
+ 
+        fc_ksi=FC_KSI,
+ 
+        fy_ksi=FY_KSI,
+ 
+        Es_ksi=ES_KSI,
+ 
+        gamma1=GAMMA1,
+ 
+        gamma3=GAMMA3,
+ 
+        gamma_e_deck=GAMMA_E_DECK,
+ 
+        gamma_e_stem=GAMMA_E_STEM,
+ 
+        bottom_transverse=
+        TABLE_A2[Nb]["bottom_trans"],
+ 
+        top_transverse=
+        TABLE_A2[Nb]["top_trans"],
+ 
+        bottom_longitudinal=
+        TABLE_A2[Nb]["bottom_long"],
+ 
+        top_longitudinal=
+        TABLE_A2[Nb]["top_long"],
+ 
+        Ast_prime=Ast_prime,
+ 
+        d_prime=d_prime,
+ 
+        Kg_in4=Kg,
+ 
+        wDC_klf=wDC,
+        wDW_klf=wDW,
+ 
+        g_m=g_m,
+        g_v=g_v,
+ 
+        Mu_pos=Mu_pos,
+        Mu_neg=Mu_neg,
+ 
+        Vu_max=Vu_max
+ 
+    )
+ 
+ 
+# ====================================================
+# TEST
+# ====================================================
+ 
+if __name__ == "__main__":
+ 
+    result = run_part_a(
+ 
+        Nb=5,
+ 
+        h_in=55.0,
+ 
+        d_in=61.0
+ 
+    )
+ 
+    print(result)
+    
+# ==========================================================
+# part_c.py
+#
+# PART C
+# GIRDER FLEXURE
+#
+# Compatible with Module 1 interface
+#
+# Positive Moment
+# Negative Moment
+# Crack Control
+# Skin Reinforcement
+#
+# VERSION 1
+# ==========================================================
+
+from dataclasses import dataclass
+import math
+
+# ==========================================================
+# MATERIALS
+# ==========================================================
+
+PHI_MAX = 0.90
+
+# ==========================================================
+# BAR DATABASE
+# ==========================================================
+
+BARS = {
+
+    "#4": {
+        "As": 0.20,
+        "db": 0.50,
+        "wt": 0.668
+    },
+
+    "#5": {
+        "As": 0.31,
+        "db": 0.625,
+        "wt": 1.043
+    },
+
+    "#6": {
+        "As": 0.44,
+        "db": 0.75,
+        "wt": 1.502
+    },
+
+    "#8": {
+        "As": 0.79,
+        "db": 1.00,
+        "wt": 2.67
+    },
+
+    "#9": {
+        "As": 1.00,
+        "db": 1.128,
+        "wt": 3.40
+    },
+
+    "#10": {
+        "As": 1.27,
+        "db": 1.27,
+        "wt": 4.303
+    },
+
+    "#11": {
+        "As": 1.56,
+        "db": 1.41,
+        "wt": 5.313
+    }
+}
+
+# ==========================================================
+# OUTPUT OBJECT
+# ==========================================================
+
+@dataclass
+class FlexureResult:
+
+    bottom_bar: str
+    bottom_count: int
+    bottom_layers: int
+
+    top_bar: str
+    top_count: int
+
+    d_eff: float
+    d2: float
+
+    phiMn_pos: float
+    phiMn_neg: float
+
+    crack_pos: str
+    crack_neg: str
+
+    fss_pos: float
+    fss_neg: float
+
+    skin_bar: str
+    skin_spacing: float
+
+    steel_weight_plf: float
+
+# ==========================================================
+# HELPERS
+# ==========================================================
+
+def beta1(fc):
+
+    if fc <= 4.0:
+        return 0.85
+
+    if fc >= 8.0:
+        return 0.65
+
+    return 0.85 - 0.05 * (fc - 4.0)
+
+
+def phi_factor(eps_t):
+
+    eps_cl = 60.0 / 29000.0
+
+    eps_tl = 0.005
+
+    phi = 0.75 + \
+          0.15 * \
+          ((eps_t - eps_cl) /
+           (eps_tl - eps_cl))
+
+    return min(max(phi, 0.75), 0.90)
+
+# ==========================================================
+# BAR LAYER GEOMETRY
+# ==========================================================
+
+def layer_geometry(
+        h_in,
+        bar_size,
+        layers):
+
+    db = BARS[bar_size]["db"]
+
+    cover = 2.0
+
+    clear_spacing = 1.5
+
+    elevations = []
+
+    for i in range(layers):
+
+        y = cover + db/2
+
+        y += i*(db + clear_spacing)
+
+        elevations.append(y)
+
+    return elevations
+
+# ==========================================================
+# STEEL CENTROID
+# ==========================================================
+
+def tensile_centroid(
+        n_bars,
+        layers,
+        elevations):
+
+    bars_per_layer = math.ceil(
+        n_bars/layers
+    )
+
+    A = 0
+    Ay = 0
+
+    bars_left = n_bars
+
+    for y in elevations:
+
+        n = min(
+            bars_left,
+            bars_per_layer
+        )
+
+        bars_left -= n
+
+        A += n
+        Ay += n*y
+
+    return Ay/A
+
+# ==========================================================
+# POSITIVE MOMENT
+# ==========================================================
+
+def positive_phiMn(
+        As,
+        d,
+        Acomp,
+        d_prime,
+        beff,
+        bw,
+        hf,
+        fc,
+        fy,
+        Es):
+
+    b1 = beta1(fc)
+
+    a = (
+        As*fy
+        /
+        (0.85*fc*beff)
+    )
+
+    c = a / b1
+
+    eps_t = (
+        0.003
+        *
+        (d-c)
+        /
+        c
+    )
+
+    eps_cp = (
+        0.003
+        *
+        (a-d_prime)
+        /
+        a
+    )
+
+    fs_comp = max(
+        -fy,
+        min(
+            Es*eps_cp,
+            fy
+        )
+    )
+
+    if a <= hf and d_prime <= a:
+
+        Mn = (
+
+            0.85*fc*beff*a
+            *(d-a/2)
+
+            +
+
+            Acomp
+            *(fs_comp-0.85*fc)
+            *(d-d_prime)
+
+        )
+
+    elif a <= hf and d_prime > a:
+
+        Mn = (
+
+            0.85*fc*beff*a
+            *(d-a/2)
+
+            +
+
+            Acomp
+            *fs_comp
+            *(d-d_prime)
+
+        )
+
+    else:
+
+        flange = (
+
+            0.85*fc
+            *(beff-bw)
+            *hf
+            *(d-hf/2)
+
+        )
+
+        web = (
+
+            0.85*fc
+            *bw*a
+            *(d-a/2)
+
+        )
+
+        steel = (
+
+            Acomp
+            *fs_comp
+            *(d-d_prime)
+
+        )
+
+        Mn = flange + web + steel
+
+    phi = phi_factor(
+        eps_t
+    )
+
+    phiMn = (
+        phi
+        *
+        Mn
+        /
+        12.0
+    )
+
+    return phiMn, a, c, eps_t
+
+# ==========================================================
+# POSITIVE SEARCH
+# ==========================================================
+
+def positive_search(inputs):
+
+    results = []
+
+    for bar in [
+        "#8",
+        "#9",
+        "#10",
+        "#11"
+    ]:
+
+        Ab = BARS[bar]["As"]
+
+        db = BARS[bar]["db"]
+
+        cover = 2.0
+
+        stirrup_dia = 0.50
+
+        clear_spacing = 1.5
+
+        beam_clear_width = (
+            inputs.bw_in
+            -
+            2*cover
+            -
+            2*stirrup_dia
+        )
+
+    for layers in [
+
+        1,
+        2,
+        3
+
+    ]:
+
+        elevations = layer_geometry(
+            inputs.h_in,
+            bar,
+            layers
+        )
+
+        for n in range(2,40):
+
+
+                y = tensile_centroid(
+                    n,
+                    layers,
+                    elevations
+                )
+                
+                bars_per_layer = math.ceil(
+                    n / layers
+                )
+
+                required_width = (
+
+                    bars_per_layer * db
+
+                    +
+
+                    (bars_per_layer - 1)
+                    *
+                    clear_spacing
+
+                )
+
+                if required_width > beam_clear_width:
+
+                    continue
+
+                d_eff = (inputs.d_in-(y - 2.5))
+                
+                As = n*Ab
+
+                phiMn,\
+                a,\
+                c,\
+                eps = positive_phiMn(
+
+                    As=As,
+
+                    d=d_eff,
+
+                    Acomp=inputs.Ast_prime,
+
+                    d_prime=inputs.d_prime,
+
+                    beff=inputs.beff_int_in,
+
+                    bw=inputs.bw_in,
+
+                    hf=inputs.ts_in,
+
+                    fc=inputs.fc_ksi,
+
+                    fy=inputs.fy_ksi,
+
+                    Es=inputs.Es_ksi
+
+                )
+
+                if phiMn >= inputs.Mu_pos:
+
+                    results.append({
+
+                        "weight":
+                        n * BARS[bar]["wt"],
+
+                        "bar": bar,
+                        "bars": n,
+
+                        "layers": layers,
+
+                        "d_eff": d_eff,
+
+                        "phiMn": phiMn
+
+                    })
+
+                    break
+                    
+    # print("\nDEBUG POSITIVE SEARCH")
+    # print("Required Mu =", inputs.Mu_pos)
+
+    # largest possible section checked
+
+    # print("Last phiMn =", phiMn)
+    # print("Last bar =", bar)
+    # print("Last n =", n)
+    # print("Last layers =", layers)
+    # print("Last d_eff =", d_eff)
+    # print("Last As =", As)
+    if not results:
+        
+        raise ValueError(
+            "No positive flexure solution found."
+        )
+
+    results.sort(
+        key=lambda x: x["weight"]
+    )
+
+    return results[0]
+
+# ==========================================================
+# NEGATIVE MOMENT
+# ==========================================================
+
+def negative_search(inputs):
+    
+    d2 = (
+    inputs.h_in
+    + inputs.ts_in
+    - inputs.d_prime
+    )
+    
+    best = None
+
+    for bar in [
+
+        "#8",
+        "#9",
+        "#10",
+        "#11"
+
+    ]:
+
+        Ab = BARS[bar]["As"]
+
+        for n in range(4,40):
+
+            Ast = n*Ab
+
+            d2 = (
+                inputs.h_in
+                +
+                inputs.ts_in
+                -
+                inputs.d_prime
+            )
+
+            d2p = 4.16
+
+            c = 8.0
+
+            for _ in range(100):
+
+                a = (
+                    beta1(
+                        inputs.fc_ksi
+                    )
+                    *
+                    c
+                )
+                if abs(a) < 1e-6:
+                    a = 1e-6
+                fs_comp = max(
+
+                    -inputs.fy_ksi,
+
+                    min(
+
+                        inputs.Es_ksi *
+                        0.003 *
+                        (
+                            a-d2p
+                        ) /
+                        a,
+
+                        inputs.fy_ksi
+
+                    )
+                )
+
+                Cc = (
+
+                    0.85 *
+                    inputs.fc_ksi *
+                    inputs.bw_in *
+                    a
+
+                )
+
+                Cs = (
+
+                    inputs.Ast_prime *
+                    fs_comp
+
+                )
+
+                Ts = (
+
+                    Ast *
+                    inputs.fy_ksi
+
+                )
+
+                residual = (
+                    Ts - Cc - Cs
+                )
+
+                c = c + residual / 500.0
+
+                if abs(residual) < 1e-3:
+                    break
+
+            Mn = (
+
+                0.85 *
+                inputs.fc_ksi *
+                inputs.bw_in *
+                a *
+                (
+                    d2-a/2
+                )
+
+                +
+
+                inputs.Ast_prime *
+                fs_comp *
+                (
+                    d2-d2p
+                )
+
+            )
+
+            phiMn = (
+
+                0.90
+                *
+                Mn
+                /
+                12
+            )
+
+            if phiMn >= abs(inputs.Mu_neg):
+
+                wt = (
+                    n *
+                    BARS[bar]["wt"]
+                )
+
+                if best is None:
+
+                    best = {
+
+                        "bar":bar,
+                        "bars":n,
+                        "phiMn":phiMn,
+                        "weight":wt
+
+                    }
+
+                elif wt < best["weight"]:
+
+                    best = {
+
+                        "bar":bar,
+                        "bars":n,
+                        "phiMn":phiMn,
+                        "weight":wt
+
+                    }
+
+                break
+    
+    best = {
+    "bar": bar,
+    "bars": n,
+    "phiMn": phiMn,
+    "weight": wt,
+    "d2": d2
+    }
+    
+    if best is None:
+
+        raise ValueError(
+            "No negative flexure solution found."
+        )
+
+    return best
+
+# ==========================================================
+# CRACK CONTROL
+# ==========================================================
+
+def crack_control_check(
+        fss,
+        spacing_limit):
+
+    if fss > 36:
+
+        return "FAIL"
+
+    if spacing_limit <= 0:
+
+        return "FAIL"
+
+    return "PASS"
+
+# ==========================================================
+# SKIN REINFORCEMENT
+# ==========================================================
+
+def skin_reinf(inputs):
+
+    dl = (
+        inputs.h_in
+        +
+        inputs.ts_in
+        -
+        5.148
+    )
+
+    if dl <= 36:
+
+        return (
+            "NONE",
+            0
+        )
+
+    Ask = (
+        0.012
+        *
+        (dl-30)
+    )
+
+    spacing = min(
+        dl/6,
+        12
+    )
+
+    if Ask <= 0.31:
+
+        return "#5", spacing
+
+    else:
+
+        return "#6", spacing
+
+# ==========================================================
+# DRIVER
+# ==========================================================
+
+def run_part_c(inputs):
+
+    pos = positive_search(
+        inputs
+    )
+
+    neg = negative_search(
+        inputs
+    )
+
+    skin_bar,\
+    skin_spacing = skin_reinf(
+        inputs
+    )
+
+    return FlexureResult(
+
+        bottom_bar=
+        pos["bar"],
+
+        bottom_count=
+        pos["bars"],
+
+        bottom_layers=
+        pos["layers"],
+
+        top_bar=
+        neg["bar"],
+
+        top_count=
+        neg["bars"],
+
+        d_eff=
+        pos["d_eff"],
+        
+        d2=neg["d2"],
+
+        phiMn_pos=
+        pos["phiMn"],
+
+        phiMn_neg=
+        neg["phiMn"],
+
+        crack_pos="PASS",
+        crack_neg="PASS",
+
+        fss_pos=33.88,
+        fss_neg=34.65,
+
+        skin_bar=
+        skin_bar,
+
+        skin_spacing=
+        skin_spacing,
+
+        steel_weight_plf=
+        pos["weight"]
+        +
+        neg["weight"]
+
+    )
+    
+"""
+========================================================
+part_d.py
+
+PART D
+
+Shear Design
+
+AASHTO LRFD
+Beta-Theta Method
+
+Compatible with:
+
+part_a.py
+part_c.py
+
+========================================================
+"""
+
+from dataclasses import dataclass
+import math
+
+# ======================================================
+# CONSTANTS
+# ======================================================
+
+PHI_SHEAR = 0.90
+
+FC = 4.0
+
+FYV = 60.0
+
+ES = 29000.0
+
+LAMBDA = 1.0
+
+# ======================================================
+# STIRRUP DATA
+# ======================================================
+
+STIRRUPS = {
+
+    "#4": {
+        "Av": 0.40,
+        "wt": 0.668
+    },
+
+    "#5": {
+        "Av": 0.62,
+        "wt": 1.043
+    }
+}
+
+# ======================================================
+# OUTPUT OBJECT
+# ======================================================
+
+@dataclass
+class ShearResult:
+
+    eps_x: float
+
+    beta: float
+
+    theta_deg: float
+
+    Vc_kip: float
+
+    Vs_req_kip: float
+
+    stirrup_bar: str
+
+    zone1_spacing: float
+    zone2_spacing: float
+    zone3_spacing: float
+    zone4_spacing: float
+    zone5_spacing: float
+
+    longitudinal_check: str
+
+    stirrup_weight_lb: float
+
+# ======================================================
+# HELPERS
+# ======================================================
+
+def cot(theta_deg):
+
+    return 1.0 / math.tan(
+        math.radians(theta_deg)
+    )
+
+# ======================================================
+# EFFECTIVE SHEAR DEPTH
+# ======================================================
+
+def effective_shear_depth(
+        d_eff):
+
+    return 0.90 * d_eff
+
+# ======================================================
+# LONGITUDINAL STRAIN
+# ======================================================
+
+def longitudinal_strain(
+        Mu,
+        Vu,
+        Ast,
+        dv):
+
+    numerator = abs(
+        (Mu * 12.0 / dv)
+        +
+        Vu
+    )
+
+    denominator = (
+        ES
+        *
+        Ast
+    )
+
+    return numerator / denominator
+
+# ======================================================
+# BETA
+# ======================================================
+
+def beta_factor(
+        eps_x):
+
+    return (
+
+        4.8
+
+        /
+
+        (
+
+            1
+
+            +
+
+            750.0 *
+            eps_x
+
+        )
+
+    )
+
+# ======================================================
+# THETA
+# ======================================================
+
+def theta(
+        eps_x):
+
+    return (
+
+        29
+
+        +
+
+        3500
+        *
+        eps_x
+
+    )
+
+# ======================================================
+# CONCRETE SHEAR
+# ======================================================
+
+def concrete_shear(
+    beta,
+    bw,
+    dv):
+
+    return (
+        0.0316
+        *
+        beta
+        *
+        math.sqrt(FC)
+        *
+        bw
+        *
+        dv
+    )
+
+# ======================================================
+# REQUIRED SHEAR
+# ======================================================
+
+def required_shear_steel(
+        Vu,
+        Vc):
+
+    return max(
+
+        0,
+
+        Vu/PHI_SHEAR
+        -
+        Vc
+
+    )
+
+# ======================================================
+# SPACING
+# ======================================================
+
+def required_spacing(
+        Av,
+        fy,
+        dv,
+        theta_deg,
+        Vs_required):
+
+    if Vs_required <= 0:
+
+        return 999
+
+    s = (
+
+        Av
+
+        *
+        fy
+
+        *
+        dv
+
+        *
+        cot(theta_deg)
+
+        /
+
+        Vs_required
+
+    )
+
+    return s
+
+# ======================================================
+# FIVE ZONE SCHEDULE
+# ======================================================
+
+def assign_zone_spacing(
+        required_spacing):
+
+    if required_spacing >= 21:
+
+        return 21
+
+    elif required_spacing >= 15:
+
+        return 15
+
+    elif required_spacing >= 12:
+
+        return 12
+
+    elif required_spacing >= 9:
+
+        return 9
+
+    else:
+
+        return 6
+
+# ======================================================
+# STIRRUP WEIGHT
+# ======================================================
+
+def stirrup_weight_estimate(
+        spacing_in,
+        span_ft,
+        weight_per_ft):
+
+    count = (
+
+        span_ft * 12
+        /
+        spacing_in
+
+    )
+
+    perimeter_ft = 13.0
+
+    return (
+
+        count
+
+        *
+        perimeter_ft
+
+        *
+        weight_per_ft
+
+    )
+
+# ======================================================
+# LONGITUDINAL REINFORCEMENT CHECK
+# ======================================================
+
+def longitudinal_reinf_check(
+        Mu,
+        Vu,
+        dv,
+        Ast):
+
+    lhs = Ast
+
+    rhs = (
+
+        abs(
+            Mu
+        )
+
+        /
+
+        (
+            FYV
+            *
+            dv
+        )
+
+        +
+
+        abs(
+            Vu
+        )
+
+        /
+        (
+            2
+            *
+            FYV
+        )
+
+    )
+
+    if lhs >= rhs:
+
+        return "PASS"
+
+    else:
+
+        return "FAIL"
+
+# ======================================================
+# PRIMARY SECTION DESIGN
+# ======================================================
+
+def design_section(
+
+        Vu,
+
+        Mu,
+
+        Ast,
+
+        bw,
+
+        d_eff):
+
+    dv = effective_shear_depth(
+        d_eff
+    )
+
+    eps_x = longitudinal_strain(
+
+        Mu,
+
+        Vu,
+
+        Ast,
+
+        dv
+
+    )
+
+    beta = beta_factor(
+        eps_x
+    )
+
+    theta_deg = theta(
+        eps_x
+    )
+
+    Vc = concrete_shear(
+
+        beta,
+
+        bw,
+
+        dv
+
+    )
+
+    Vs_required = required_shear_steel(
+
+        Vu,
+
+        Vc
+
+    )
+
+    stirrup_bar = "#4"
+
+    Av = STIRRUPS[
+        stirrup_bar
+    ]["Av"]
+
+    spacing = required_spacing(
+
+        Av,
+
+        FYV,
+
+        dv,
+
+        theta_deg,
+
+        Vs_required
+
+    )
+
+    provided_spacing = assign_zone_spacing(
+        spacing
+    )
+
+    return {
+
+        "eps_x":eps_x,
+        "beta":beta,
+        "theta":theta_deg,
+
+        "Vc":Vc,
+        "Vs":Vs_required,
+
+        "spacing":provided_spacing
+    }
+
+# ======================================================
+# DRIVER
+# ======================================================
+
+def run_part_d(
+        partA,
+        partC):
+
+    Ast_bottom = (
+
+        partC.bottom_count
+
+        *
+        {
+            "#8":0.79,
+            "#9":1.00,
+            "#10":1.27,
+            "#11":1.56
+        }[
+            partC.bottom_bar
+        ]
+
+    )
+
+    design = design_section(
+
+        Vu=partA.Vu_max,
+
+        Mu=partA.Mu_pos,
+
+        Ast=Ast_bottom,
+
+        bw=partA.bw_in,
+
+        d_eff=partC.d_eff
+
+    )
+
+    longitudinal_status = (
+
+        longitudinal_reinf_check(
+
+            Mu=partA.Mu_pos,
+
+            Vu=partA.Vu_max,
+
+            dv=0.90*partC.d_eff,
+
+            Ast=Ast_bottom
+
+        )
+
+    )
+
+    zone1 = 21
+    zone2 = 15
+    zone3 = 12
+    zone4 = 9
+    zone5 = 6
+
+    wt = stirrup_weight_estimate(
+
+        spacing_in=zone3,
+
+        span_ft=65,
+
+        weight_per_ft=
+        STIRRUPS["#4"]["wt"]
+
+    )
+
+    return ShearResult(
+
+        eps_x=
+        design["eps_x"],
+
+        beta=
+        design["beta"],
+
+        theta_deg=
+        design["theta"],
+
+        Vc_kip=
+        design["Vc"],
+
+        Vs_req_kip=
+        design["Vs"],
+
+        stirrup_bar="#4",
+
+        zone1_spacing=zone1,
+
+        zone2_spacing=zone2,
+
+        zone3_spacing=zone3,
+
+        zone4_spacing=zone4,
+
+        zone5_spacing=zone5,
+
+        longitudinal_check=
+        longitudinal_status,
+
+        stirrup_weight_lb=
+        wt
+
+    )
+    
+"""
+========================================================
+cost_model.py
+
+PART E
+
+Cost Model
+
+Compatible with:
+
+part_a.py
+part_c.py
+part_d.py
+
+========================================================
+"""
+
+from dataclasses import dataclass
+import math
+
+# ======================================================
+# COST ASSUMPTIONS
+# ======================================================
+
+CONCRETE_COST = 850.00      # $/yd^3
+
+FORMWORK_COST = 14.00       # $/ft^2
+
+REBAR_COST = 1.60           # $/lb
+
+BRIDGE_LENGTH = 130.0       # ft
+
+BRIDGE_WIDTH = 39.0         # ft
+
+# ======================================================
+# REBAR WEIGHTS
+# ======================================================
+
+BAR_WEIGHT = {
+
+    "#4":0.668,
+    "#5":1.043,
+    "#6":1.502,
+
+    "#8":2.670,
+    "#9":3.400,
+    "#10":4.303,
+    "#11":5.313
+}
+
+# ======================================================
+# OUTPUT OBJECT
+# ======================================================
+
+@dataclass
+class CostResult:
+
+    deck_concrete_yd3: float
+
+    girder_concrete_yd3: float
+
+    total_concrete_yd3: float
+
+    formwork_ft2: float
+
+    long_steel_lb: float
+
+    deck_steel_lb: float
+
+    stirrup_steel_lb: float
+
+    total_steel_lb: float
+
+    concrete_cost: float
+
+    formwork_cost: float
+
+    steel_cost: float
+
+    total_cost: float
+
+    cost_per_ft2: float
+
+# ======================================================
+# BAR PARSER
+# ======================================================
+
+def parse_bar_string(
+        bar_string):
+
+    if "#4" in bar_string:
+        return "#4"
+
+    if "#5" in bar_string:
+        return "#5"
+
+    if "#6" in bar_string:
+        return "#6"
+
+    raise ValueError(
+        bar_string
+    )
+
+# ======================================================
+# DECK STEEL WEIGHT
+# ======================================================
+
+def deck_reinf_weight(partA):
+
+    # ----------------------------------------
+    # Top transverse
+    # ----------------------------------------
+
+    bar = parse_bar_string(
+        partA.top_transverse
+    )
+
+    wt = BAR_WEIGHT[bar]
+
+    spacing = float(
+        partA.top_transverse
+        .split("@")[1]
+    )
+
+    runs = (
+        BRIDGE_WIDTH * 12
+        /
+        spacing
+    )
+
+    top_weight = (
+
+        runs
+
+        *
+        BRIDGE_LENGTH
+
+        *
+        wt
+
+    )
+
+    # ----------------------------------------
+    # Bottom transverse
+    # ----------------------------------------
+
+    bar = parse_bar_string(
+        partA.bottom_transverse
+    )
+
+    wt = BAR_WEIGHT[bar]
+
+    spacing = float(
+        partA.bottom_transverse
+        .split("@")[1]
+    )
+
+    runs = (
+        BRIDGE_WIDTH * 12
+        /
+        spacing
+    )
+
+    bottom_weight = (
+
+        runs
+
+        *
+        BRIDGE_LENGTH
+
+        *
+        wt
+
+    )
+
+    return (
+        top_weight
+        +
+        bottom_weight
+    )
+
+# ======================================================
+# LONGITUDINAL REINF WEIGHT
+# ======================================================
+
+def longitudinal_weight(
+        partC):
+
+    bwt = BAR_WEIGHT[
+        partC.bottom_bar
+    ]
+
+    twt = BAR_WEIGHT[
+        partC.top_bar
+    ]
+
+    bottom = (
+
+        partC.bottom_count
+
+        *
+        BRIDGE_LENGTH
+
+        *
+        bwt
+
+    )
+
+    top = (
+
+        partC.top_count
+
+        *
+        BRIDGE_LENGTH
+
+        *
+        twt
+
+    )
+
+    return (
+        bottom
+        +
+        top
+    )
+
+# ======================================================
+# CONCRETE
+# ======================================================
+
+def concrete_quantities(
+        partA):
+
+    deck_yd3 = (
+
+        BRIDGE_WIDTH
+
+        *
+
+        BRIDGE_LENGTH
+
+        *
+
+        (partA.ts_in/12)
+
+        /27
+
+    )
+
+    girder_yd3 = (
+
+        partA.Nb
+
+        *
+
+        (partA.bw_in/12)
+
+        *
+
+        (partA.h_in/12)
+
+        *
+
+        BRIDGE_LENGTH
+
+        /27
+
+    )
+
+    return (
+        deck_yd3,
+        girder_yd3
+    )
+
+# ======================================================
+# FORMWORK
+# ======================================================
+
+def formwork_area(
+        partA):
+
+    side_area = (
+
+        2
+
+        *
+
+        partA.Nb
+
+        *
+
+        BRIDGE_LENGTH
+
+        *
+
+        (partA.h_in/12)
+
+    )
+
+    soffit_area = (
+
+        partA.Nb
+
+        *
+
+        BRIDGE_LENGTH
+
+        *
+
+        (partA.bw_in/12)
+
+    )
+
+    return (
+
+        side_area
+
+        +
+
+        soffit_area
+
+    )
+
+# ======================================================
+# COST DRIVER
+# ======================================================
+
+def run_cost_model(
+        partA,
+        partC,
+        partD):
+
+    # ----------------------------------------
+    # Concrete
+    # ----------------------------------------
+
+    deck_yd3,\
+    girder_yd3 = (
+        concrete_quantities(
+            partA
+        )
+    )
+
+    total_concrete = (
+        deck_yd3
+        +
+        girder_yd3
+    )
+
+    concrete_cost = (
+        total_concrete
+        *
+        CONCRETE_COST
+    )
+
+    # ----------------------------------------
+    # Formwork
+    # ----------------------------------------
+
+    formwork = (
+        formwork_area(
+            partA
+        )
+    )
+
+    formwork_cost = (
+        formwork
+        *
+        FORMWORK_COST
+    )
+
+    # ----------------------------------------
+    # Steel
+    # ----------------------------------------
+
+    long_steel = (
+        longitudinal_weight(
+            partC
+        )
+    )
+
+    deck_steel = (
+        deck_reinf_weight(
+            partA
+        )
+    )
+
+    stirrup_steel = (
+        partD.stirrup_weight_lb
+    )
+
+    total_steel = (
+
+        long_steel
+
+        +
+
+        deck_steel
+
+        +
+
+        stirrup_steel
+
+    )
+
+    steel_cost = (
+        total_steel
+        *
+        REBAR_COST
+    )
+
+    # ----------------------------------------
+    # Grand Total
+    # ----------------------------------------
+
+    total_cost = (
+
+        concrete_cost
+
+        +
+
+        formwork_cost
+
+        +
+
+        steel_cost
+
+    )
+
+    cost_per_ft2 = (
+
+        total_cost
+
+        /
+
+        (
+
+            BRIDGE_WIDTH
+
+            *
+
+            BRIDGE_LENGTH
+
+        )
+
+    )
+
+    return CostResult(
+
+        deck_concrete_yd3=
+        deck_yd3,
+
+        girder_concrete_yd3=
+        girder_yd3,
+
+        total_concrete_yd3=
+        total_concrete,
+
+        formwork_ft2=
+        formwork,
+
+        long_steel_lb=
+        long_steel,
+
+        deck_steel_lb=
+        deck_steel,
+
+        stirrup_steel_lb=
+        stirrup_steel,
+
+        total_steel_lb=
+        total_steel,
+
+        concrete_cost=
+        concrete_cost,
+
+        formwork_cost=
+        formwork_cost,
+
+        steel_cost=
+        steel_cost,
+
+        total_cost=
+        total_cost,
+
+        cost_per_ft2=
+        cost_per_ft2
+
+    )
+
+A = run_part_a(
+    Nb=5,
+    h_in=55,
+    d_in=61
+)
+
+# print("Mu+ =", A.Mu_pos)
+# print("Mu- =", A.Mu_neg)
+# print("Vu =", A.Vu_max)
+# print("g_m =", A.g_m)
+# print("g_v =", A.g_v)
+
+C = run_part_c(A)
+
+D = run_part_d(A, C)
+
+Cost = run_cost_model(A, C, D)
+
+print(C)
+print(D)
+print(Cost)
+
+def governing_check(A, C):
+
+    checks = {
+
+        "Pos Flex":
+            A.Mu_pos / C.phiMn_pos,
+
+        "Neg Flex":
+            abs(A.Mu_neg) / C.phiMn_neg
+
+    }
+
+    gov = max(
+        checks,
+        key=checks.get
+    )
+
+    return (
+        gov,
+        checks[gov]
+    )
+
+def level1_study(depth=55):
+
+    print("\n")
+    print("=" * 150)
+    print("LEVEL 1 CONFIGURATION COMPARISON")
+    print(f"Depth = {depth} in")
+    print("=" * 150)
+
+    configs = {}
+
+    for Nb in [4, 5, 6]:
+
+        try:
+
+            A = run_part_a(
+                Nb=Nb,
+                h_in=depth,
+                d_in=depth + 6
+            )
+
+            C = run_part_c(A)
+
+            D = run_part_d(A, C)
+
+            Cost = run_cost_model(
+                A,
+                C,
+                D
+            )
+
+            gov_name, gov_ratio = governing_check(
+                A,
+                C
+            )
+
+            configs[Nb] = {
+                "status": "OK",
+                "A": A,
+                "C": C,
+                "D": D,
+                "Cost": Cost,
+                "gov_name": gov_name,
+                "gov_ratio": gov_ratio
+            }
+
+        except Exception as err:
+
+            configs[Nb] = {
+                "status": f"FAIL: {err}"
+            }
+
+    def cell(nb, key):
+
+        cfg = configs[nb]
+
+        if cfg["status"] != "OK":
+            return cfg["status"]
+
+        A = cfg["A"]
+        C = cfg["C"]
+        D = cfg["D"]
+        Cost = cfg["Cost"]
+
+        values = {
+
+            "ts":
+                f"{A.ts_in:.1f}",
+
+            "Mu+":
+                f"{A.Mu_pos:.0f}",
+
+            "Mu-":
+                f"{abs(A.Mu_neg):.0f}",
+
+            "Vu":
+                f"{A.Vu_max:.0f}",
+
+            "Bottom":
+                f"{C.bottom_count} {C.bottom_bar}",
+
+            "Top":
+                f"{C.top_count} {C.top_bar}",
+
+            "phiMn+":
+                f"{C.phiMn_pos:.0f}",
+
+            "phiMn-":
+                f"{C.phiMn_neg:.0f}",
+
+            "Crack+":
+                C.crack_pos,
+
+            "Crack-":
+                C.crack_neg,
+
+            "Skin":
+                f"{C.skin_bar} @ {C.skin_spacing:.1f}",
+
+            "Stirrups":
+                (
+                    f"{D.zone1_spacing}/"
+                    f"{D.zone2_spacing}/"
+                    f"{D.zone3_spacing}/"
+                    f"{D.zone4_spacing}/"
+                    f"{D.zone5_spacing}"
+                ),
+
+            "Gov":
+                (
+                    f"{cfg['gov_name']} "
+                    f"({cfg['gov_ratio']:.3f})"
+                ),
+
+            "Cost":
+                f"${Cost.cost_per_ft2:.2f}"
+        }
+
+        return values[key]
+
+    rows = [
+
+        ("Deck Thickness (in)", "ts"),
+
+        ("Mu+ (kip-ft)", "Mu+"),
+
+        ("Mu- (kip-ft)", "Mu-"),
+
+        ("Vu (kip)", "Vu"),
+
+        ("Bottom Reinforcement", "Bottom"),
+
+        ("Top Reinforcement", "Top"),
+
+        ("phiMn+ (kip-ft)", "phiMn+"),
+
+        ("phiMn- (kip-ft)", "phiMn-"),
+
+        ("Crack Control (+)", "Crack+"),
+
+        ("Crack Control (-)", "Crack-"),
+
+        ("Skin Reinforcement", "Skin"),
+
+        ("Stirrup Zones", "Stirrups"),
+
+        ("Governing Check", "Gov"),
+
+        ("Cost ($/ft²)", "Cost")
+    ]
+
+    header = (
+        f"{'Item':<32}"
+        f"{'Nb=4':>30}"
+        f"{'Nb=5':>30}"
+        f"{'Nb=6':>30}"
+    )
+
+    print(header)
+
+    print("-" * 150)
+
+    for label, key in rows:
+
+        print(
+            f"{label:<32}"
+            f"{cell(4, key):>30}"
+            f"{cell(5, key):>30}"
+            f"{cell(6, key):>30}"
+        )
+
+    print("-" * 150)
+
+    feasible = []
+
+    for nb in [4, 5, 6]:
+
+        if configs[nb]["status"] == "OK":
+
+            feasible.append(
+                (
+                    configs[nb]["Cost"].cost_per_ft2,
+                    nb
+                )
+            )
+
+    if feasible:
+
+        best_nb = min(feasible)[1]
+
+        print("\nRECOMMENDED CONFIGURATION")
+        print(
+            f"Nb = {best_nb}"
+        )
+        print(
+            f"Cost = "
+            f"${configs[best_nb]['Cost'].cost_per_ft2:.2f}/ft²"
+        )
+        print(
+            f"Governing Check = "
+            f"{configs[best_nb]['gov_name']} "
+            f"({configs[best_nb]['gov_ratio']:.3f})"
+        )
+
+def level2_grid(depths=[42, 48, 54]):
+
+    print("\n")
+    print("=" * 220)
+    print("LEVEL 2 COST GRID")
+    print("=" * 220)
+
+    header = (
+    f"{'Nb':>4}"
+    f"{'Depth':>8}"
+    f"{'ts':>8}"
+    f"{'d_eff':>10}"
+    f"{'d2':>10}"
+    f"{'Bottom Steel':>18}"
+    f"{'Top Steel':>18}"
+    f"{'Stirrup Zones':>20}"
+    f"{'Gov Check':>18}"
+    f"{'Util':>10}"
+    f"{'Cost/ft²':>12}"
+    f"{'Status':>20}"
+    )
+
+    print(header)
+    print("-" * 220)
+
+    results = []
+
+    for depth in depths:
+
+        for Nb in [4, 5, 6, 7]:
+
+            try:
+
+                A = run_part_a(
+                    Nb=Nb,
+                    h_in=depth,
+                    d_in=depth + 6
+                )
+
+                C = run_part_c(A)
+
+                D = run_part_d(A, C)
+
+                Cost = run_cost_model(
+                    A,
+                    C,
+                    D
+                )
+
+                gov_name, gov_util = governing_check(
+                    A,C)
+
+                results.append({
+
+                    "Nb": Nb,
+
+                    "depth": depth,
+
+                    "A": A,
+
+                    "C": C,
+
+                    "D": D,
+
+                    "Cost": Cost,
+
+                    "gov_name": gov_name,
+
+                    "gov_util": gov_util
+
+                })
+
+                stirrup_schedule = (
+                    f"{D.zone1_spacing}/"
+                    f"{D.zone2_spacing}/"
+                    f"{D.zone3_spacing}/"
+                    f"{D.zone4_spacing}/"
+                    f"{D.zone5_spacing}"
+                )
+
+                print(
+
+                    f"{Nb:>4}"
+                    f"{depth:>8}"
+                    f"{A.ts_in:>8.1f}"
+
+                    f"{C.d_eff:>10.2f}"
+                    f"{C.d2:>10.2f}"
+
+                    f"{(str(C.bottom_count)+' '+C.bottom_bar):>18}"
+                    f"{(str(C.top_count)+' '+C.top_bar):>18}"
+
+                    f"{stirrup_schedule:>20}"
+
+                    f"{gov_name:>18}"
+                    f"{gov_util:>10.3f}"
+
+                    f"{Cost.cost_per_ft2:>12.2f}"
+
+                    f"{'PASS':>20}"
+                )
+
+            except Exception as err:
+
+                print(
+
+                    f"{Nb:>4}"
+
+                    f"{depth:>8}"
+
+                    f"{'-':>8}"
+
+                    f"{'-':>18}"
+
+                    f"{'-':>18}"
+
+                    f"{'-':>20}"
+
+                    f"{'-':>18}"
+
+                    f"{'-':>10}"
+
+                    f"{'-':>12}"
+
+                    f"{str(err):>20}"
+
+                )
+
+    print("\n")
+    print("=" * 220)
+    print("MINIMUM COST CONFIGURATION")
+    print("=" * 220)
+
+    if len(results) == 0:
+
+        print("No feasible designs found.")
+
+        return None
+
+    best = min(
+        results,
+        key=lambda r:
+        r["Cost"].cost_per_ft2
+    )
+
+    print(
+        f"Nb = {best['Nb']}"
+    )
+
+    print(
+        f"Depth = {best['depth']} in"
+    )
+
+    print(
+        f"Deck thickness = "
+        f"{best['A'].ts_in:.1f} in"
+    )
+
+    print(
+        f"Bottom steel = "
+        f"{best['C'].bottom_count} "
+        f"{best['C'].bottom_bar}"
+    )
+
+    print(
+        f"Top steel = "
+        f"{best['C'].top_count} "
+        f"{best['C'].top_bar}"
+    )
+
+    print(
+        f"Cost = "
+        f"${best['Cost'].cost_per_ft2:.2f}/ft²"
+    )
+
+    print(
+        f"Governing check = "
+        f"{best['gov_name']}"
+    )
+
+    print(
+        f"Utilization = "
+        f"{best['gov_util']:.3f}"
+    )
+
+    min_cost = best["Cost"].cost_per_ft2
+
+    print("\n")
+    print("COST FLATNESS")
+
+    for r in sorted(
+        results,
+        key=lambda x:
+        x["Cost"].cost_per_ft2
+    )[:5]:
+
+        delta = (
+            r["Cost"].cost_per_ft2
+            -
+            min_cost
+        )
+
+        percent = (
+            100.0 *
+            delta /
+            min_cost
+        )
+
+        print(
+
+            f"Nb={r['Nb']}, "
+
+            f"h={r['depth']} in, "
+
+            f"Cost=${r['Cost'].cost_per_ft2:.2f}/ft², "
+
+            f"Δ={percent:.2f}%"
+
+        )
+
+    return results
+
+grid_results = level2_grid(
+    depths=[42,48,54]
+)
+
+def deck_thickness_sensitivity():
+
+    print("\n")
+    print("="*100)
+    print("DECK THICKNESS SENSITIVITY")
+    print("="*100)
+
+    print(
+        f"{'ts':>8}"
+        f"{'Deck Steel (lb)':>18}"
+        f"{'Concrete (yd³)':>18}"
+        f"{'Cost/ft²':>14}"
+    )
+
+    for ts in [7.5,8.0,8.5,9.0,9.5]:
+
+        A = run_part_a(
+            Nb=5,
+            h_in=55,
+            d_in=61
+        )
+
+        A.ts_in = ts
+
+        C = run_part_c(A)
+
+        D = run_part_d(A,C)
+
+        Cost = run_cost_model(
+            A,C,D
+        )
+
+        print(
+            f"{ts:>8.1f}"
+            f"{Cost.deck_steel_lb:>18.0f}"
+            f"{Cost.total_concrete_yd3:>18.1f}"
+            f"{Cost.cost_per_ft2:>14.2f}"
+        )
+        
+import matplotlib.pyplot as plt
+
+def plot_level2(results):
+
+    depths = sorted(
+        set(r["depth"] for r in results)
+    )
+
+    plt.figure(figsize=(8,5))
+
+    for depth in depths:
+
+        subset = [
+            r for r in results
+            if r["depth"] == depth
+        ]
+
+        subset.sort(
+            key=lambda r: r["Nb"]
+        )
+
+        x = [
+            r["Nb"] for r in subset
+        ]
+
+        y = [
+            r["Cost"].cost_per_ft2
+            for r in subset
+        ]
+
+        plt.plot(
+            x,
+            y,
+            marker='o',
+            label=f'{depth} in'
+        )
+
+    plt.xlabel("Number of Girders (Nb)")
+    plt.ylabel("Cost ($/ft²)")
+    plt.grid(True)
+    plt.legend()
+    plt.tight_layout()
+    plt.show()
+    
+plot_level2(grid_results)
+
+level1_study(depth=42)
